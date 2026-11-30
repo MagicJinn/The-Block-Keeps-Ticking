@@ -29,6 +29,7 @@ import magicjinn.theblockkeepsticking.blocks.TickingStemBlock;
 import magicjinn.theblockkeepsticking.blocks.TickingSugarCaneBlock;
 import magicjinn.theblockkeepsticking.blocks.TickingSweetBerryBushBlock;
 import magicjinn.theblockkeepsticking.config.ModConfig;
+import magicjinn.theblockkeepsticking.platform.Services;
 import magicjinn.theblockkeepsticking.entities.TickingAgeableMob;
 import magicjinn.theblockkeepsticking.util.Benchmarker;
 import magicjinn.theblockkeepsticking.util.TickingObject;
@@ -74,7 +75,29 @@ public class WorldSimulator {
     private static final Predicate<BlockState> HAS_TICKING_BLOCK = state -> resolveTickingBlock(
             state.getBlock()) != NO_MATCH;
 
-    /** Resumable position inside a chunk block scan. */
+    public static boolean isTickingBlockState(BlockState state) {
+        if (state == null || state.isAir())
+            return false;
+        return resolveTickingBlock(state.getBlock()) != NO_MATCH;
+    }
+
+    /** Resumable iteration over a chunk ticking-block index. */
+    public static final class IndexCursor {
+        final ChunkTickingBlockIndex index;
+        int nextIndex;
+        final int totalPositions;
+        int cellsVisited;
+        boolean done;
+        boolean indexDirty;
+
+        IndexCursor(ChunkTickingBlockIndex index) {
+            this.index = index;
+            this.totalPositions = index.size();
+            this.done = index.isEmpty();
+        }
+    }
+
+    /** Resumable position inside a chunk block scan (migration / legacy). */
     public static final class ScanCursor {
         /** Section indices (chunk section array index) that need a walk, top-down. */
         final int[] scannableSections;
@@ -168,6 +191,10 @@ public class WorldSimulator {
                         + tickingObject.getModId());
     }
 
+    public static IndexCursor createIndexCursor(LevelChunk chunk) {
+        return new IndexCursor(ChunkTickingBlockTracker.ensureIndex(chunk));
+    }
+
     /**
      * Builds a scan cursor listing every section that needs a walk.
      */
@@ -205,7 +232,7 @@ public class WorldSimulator {
 
         Benchmarker.StartBenchmark("SimulateWorld");
         try {
-            ScanCursor cursor = createScanCursor(chunk);
+            IndexCursor cursor = createIndexCursor(chunk);
             simulateBlockSlice(chunk, ticks, cursor, Integer.MAX_VALUE);
             simulateBlockEntities(chunk, ticks);
             simulateEntities(chunk, ticks);
@@ -218,20 +245,15 @@ public class WorldSimulator {
     }
 
     /**
-     * Visits up to {@code maxCells} cells in scannable sections, simulating
-     * matches.
-     * Updates {@code cursor}; sets {@code cursor.done} when the scan is finished.
+     * Visits up to {@code maxCells} indexed positions, simulating matches.
+     * Updates {@code cursor}; sets {@code cursor.done} when iteration finishes.
      */
-    public static void simulateBlockSlice(LevelChunk chunk, long ticks, ScanCursor cursor,
+    public static void simulateBlockSlice(LevelChunk chunk, long ticks, IndexCursor cursor,
             int maxCells) {
         if (cursor.done || maxCells <= 0)
             return;
 
         Level level = chunk.getLevel();
-        ChunkPos chunkPos = chunk.getPos();
-        int chunkStartX = chunkPos.getMinBlockX();
-        int chunkBottomY = chunk.getMinY();
-        int chunkStartZ = chunkPos.getMinBlockZ();
         boolean doDebugLogging = ModConfig.isDebugLogging();
 
         int cellsThisSlice = 0;
@@ -239,58 +261,52 @@ public class WorldSimulator {
 
         Benchmarker.StartBenchmark("SimulateWorld.scan");
         try {
-            while (!cursor.done && cellsThisSlice < maxCells) {
-                int sectionY = cursor.scannableSections[cursor.sectionListIndex];
-                LevelChunkSection section = chunk.getSection(sectionY);
-                if (section == null || section.hasOnlyAir()) {
-                    // Section became empty mid-job. Skip remaining cells in it
-                    int skipped = remainingCellsInSection(cursor);
-                    cursor.cellsVisited += skipped;
-                    cellsThisSlice += skipped;
-                    advanceToNextSection(cursor);
+            while (!cursor.done && cellsThisSlice < maxCells
+                    && cursor.nextIndex < cursor.index.size()) {
+                long packed = cursor.index.getPacked(cursor.nextIndex);
+                cursor.nextIndex++;
+                cursor.cellsVisited++;
+                cellsThisSlice++;
+
+                BlockPos blockPos = ChunkTickingBlockIndex.unpack(chunk, packed);
+                BlockState state = chunk.getBlockState(blockPos);
+
+                TickingObject tickingBlock = resolveTickingBlock(state.getBlock());
+                if (tickingBlock == NO_MATCH || state.isAir()) {
+                    int before = cursor.index.size();
+                    cursor.index.removePacked(packed);
+                    if (cursor.index.size() < before)
+                        cursor.nextIndex--;
+                    cursor.indexDirty = true;
                     continue;
                 }
 
-                while (!cursor.done && cellsThisSlice < maxCells
-                        && cursor.sectionListIndex < cursor.scannableSections.length
-                        && cursor.scannableSections[cursor.sectionListIndex] == sectionY) {
-
-                    BlockState state = section.getBlockState(cursor.x, cursor.y, cursor.z);
-                    cursor.cellsVisited++;
-                    cellsThisSlice++;
-
-                    if (!state.isAir()) {
-                        TickingObject tickingBlock = resolveTickingBlock(state.getBlock());
-                        if (tickingBlock != NO_MATCH) {
-                            matches++;
-                            BlockPos blockPos = new BlockPos(chunkStartX + cursor.x,
-                                    (sectionY << 4) + chunkBottomY + cursor.y,
-                                    chunkStartZ + cursor.z);
-
-                            Benchmarker.EndBenchmark("SimulateWorld.scan");
-                            Benchmarker.StartBenchmark("SimulateWorld.simulate");
-                            try {
-                                if (ModConfig.isEnabled(tickingBlock.getName())) {
-                                    long start = doDebugLogging ? System.nanoTime() : 0L;
-                                    boolean result = tickingBlock.Simulate(state.getBlock(), ticks,
-                                            level, state, blockPos);
-                                    if (doDebugLogging)
-                                        Benchmarker.RecordObject(tickingBlock.getName(),
-                                                System.nanoTime() - start, result);
-                                }
-                            } finally {
-                                Benchmarker.EndBenchmark("SimulateWorld.simulate");
-                                Benchmarker.StartBenchmark("SimulateWorld.scan");
-                            }
-                        }
+                matches++;
+                Benchmarker.EndBenchmark("SimulateWorld.scan");
+                Benchmarker.StartBenchmark("SimulateWorld.simulate");
+                try {
+                    if (ModConfig.isEnabled(tickingBlock.getName())) {
+                        long start = doDebugLogging ? System.nanoTime() : 0L;
+                        boolean result = tickingBlock.Simulate(state.getBlock(), ticks, level,
+                                state, blockPos);
+                        if (doDebugLogging)
+                            Benchmarker.RecordObject(tickingBlock.getName(),
+                                    System.nanoTime() - start, result);
                     }
-
-                    advanceCell(cursor);
+                } finally {
+                    Benchmarker.EndBenchmark("SimulateWorld.simulate");
+                    Benchmarker.StartBenchmark("SimulateWorld.scan");
                 }
             }
+
+            if (cursor.nextIndex >= cursor.index.size())
+                cursor.done = true;
         } finally {
             Benchmarker.EndBenchmark("SimulateWorld.scan");
         }
+
+        if (cursor.indexDirty)
+            ChunkTickingBlockTracker.save(chunk, cursor.index);
 
         Benchmarker.RecordCounter("cellsVisited", cellsThisSlice);
         Benchmarker.RecordCounter("scanMatches", matches);
@@ -423,6 +439,30 @@ public class WorldSimulator {
      * {@code action} with the resolved {@link TickingObject}.
      */
     public static void forEachTickingBlock(LevelChunk chunk,
+            TriConsumer<TickingObject, BlockState, BlockPos> action) {
+        ChunkTickingBlockIndex index = Services.PLATFORM.getTickingBlockIndex(chunk);
+        if (index != null && !index.isEmpty()) {
+            for (int i = 0; i < index.size(); i++) {
+                BlockPos blockPos = ChunkTickingBlockIndex.unpack(chunk, index.getPacked(i));
+                BlockState state = chunk.getBlockState(blockPos);
+                if (state.isAir())
+                    continue;
+                TickingObject tickingBlock = resolveTickingBlock(state.getBlock());
+                if (tickingBlock == NO_MATCH)
+                    continue;
+                action.accept(tickingBlock, state, blockPos);
+            }
+            return;
+        }
+
+        forEachTickingBlockScan(chunk, action);
+        ChunkTickingBlockTracker.ensureIndex(chunk);
+    }
+
+    /**
+     * Walks chunk sections to find ticking blocks (used for one-time migration).
+     */
+    public static void forEachTickingBlockScan(LevelChunk chunk,
             TriConsumer<TickingObject, BlockState, BlockPos> action) {
         ScanCursor cursor = createScanCursor(chunk);
         ChunkPos chunkPos = chunk.getPos();

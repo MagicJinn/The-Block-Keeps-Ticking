@@ -73,7 +73,7 @@ All commands require permission level 4. Also available as `/theblockkeepstickin
 
 The chunk must be loaded for `simulate chunk`.
 
-### ⚠️ Warning: This mod stores Fabric chunk attachments. Removing it may cause harmless log spam about unknown attachment types. This is a Fabric limitation, not a bug in the mod.
+### ⚠️ Warning: This mod stores persistent chunk attachments (catch-up timestamps and a compact list of ticking blocks per chunk). Chunks with nothing to simulate store no ticking-block list. Removing the mod may still cause harmless log spam about unknown attachment types. This is a Fabric limitation, not a bug in the mod. NeoForge worlds use the same data under the NeoForge attachment system.
 
 ---
 
