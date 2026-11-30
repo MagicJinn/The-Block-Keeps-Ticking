@@ -8,6 +8,7 @@ import com.mojang.serialization.Codec;
 import magicjinn.theblockkeepsticking.Constants;
 import magicjinn.theblockkeepsticking.api.InitializeTickingBlocks;
 import magicjinn.theblockkeepsticking.platform.services.ITBKTPlatform;
+import magicjinn.theblockkeepsticking.simulator.ChunkTickingBlockIndex;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 public final class FabricPlatformHelper implements ITBKTPlatform {
     private AttachmentType<Long> lastUpdateTime;
     private AttachmentType<Long> lastRealtimeUpdateMs;
+    private AttachmentType<ChunkTickingBlockIndex> tickingBlockIndex;
 
     @Override
     public String getPlatformName() {
@@ -67,6 +69,9 @@ public final class FabricPlatformHelper implements ITBKTPlatform {
         lastRealtimeUpdateMs = AttachmentRegistry.createPersistent(
                 Identifier.fromNamespaceAndPath(Constants.FABRIC_MOD_ID, "last_realtime_update_ms"),
                 Codec.LONG);
+        tickingBlockIndex = AttachmentRegistry.createPersistent(
+                Identifier.fromNamespaceAndPath(Constants.FABRIC_MOD_ID, "ticking_blocks"),
+                ChunkTickingBlockIndex.CODEC);
     }
 
     @Override
@@ -84,6 +89,20 @@ public final class FabricPlatformHelper implements ITBKTPlatform {
             case LAST_UPDATE_TIME -> lastUpdateTime;
             case LAST_REALTIME_UPDATE_MS -> lastRealtimeUpdateMs;
         };
+    }
+
+    @Override
+    public ChunkTickingBlockIndex getTickingBlockIndex(LevelChunk chunk) {
+        return chunk.getAttached(tickingBlockIndex);
+    }
+
+    @Override
+    public void setTickingBlockIndex(LevelChunk chunk, ChunkTickingBlockIndex index) {
+        if (index == null || index.isEmpty()) {
+            chunk.removeAttached(tickingBlockIndex);
+            return;
+        }
+        chunk.setAttached(tickingBlockIndex, index);
     }
 
     @Override

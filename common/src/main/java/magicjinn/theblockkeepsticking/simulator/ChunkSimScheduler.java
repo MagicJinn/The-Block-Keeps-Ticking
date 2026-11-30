@@ -112,8 +112,8 @@ public final class ChunkSimScheduler {
         }
 
         if (job.cursor == null) {
-            job.cursor = WorldSimulator.createScanCursor(chunk);
-            job.totalCells = job.cursor.totalCells;
+            job.cursor = WorldSimulator.createIndexCursor(chunk);
+            job.totalCells = job.cursor.totalPositions;
         }
 
         boolean flush = job.spreadTicksRemaining <= 1;
@@ -173,7 +173,7 @@ public final class ChunkSimScheduler {
         long ticksToSimulate;
         int startDelayRemaining = START_DELAY_TICKS;
         int spreadTicksRemaining = MAX_SPREAD_TICKS;
-        WorldSimulator.ScanCursor cursor;
+        WorldSimulator.IndexCursor cursor;
         int totalCells;
         boolean postScanDone;
 
