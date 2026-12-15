@@ -8,7 +8,7 @@
 
 ## Simulate block ticking and entities in unloaded chunks
 
-**The Block Keeps Ticking** is a complete rewrite of [Alive World](https://github.com/What42Pizza/Alive-World-Mod/forks), (which is a fork of Presence Not Required) that allows blocks and entities to continue progressing in unloaded chunks, so your farms, furnaces, and passive mobs keep growing and working even when you're far away.
+**The Block Keeps Ticking** is a complete rewrite of [Alive World](https://github.com/What42Pizza/Alive-World-Mod/forks) (which is a fork of Presence Not Required), for Fabric and NeoForge, that allows blocks and entities to continue progressing in unloaded chunks, so your farms, furnaces, and passive mobs keep growing and working even when you're far away.
 
 ### Features
 
@@ -46,7 +46,7 @@
 
 ### Configuration
 
-You can configure the following values with [ModMenu](https://github.com/TerraformersMC/ModMenu) and [YetAnotherConfigLib](https://github.com/isXander/YetAnotherConfigLib), by editing `config\the-block-keeps-ticking.json`, or with `/tbkt config` (see Commands).
+You can configure the following values with [YetAnotherConfigLib](https://github.com/isXander/YetAnotherConfigLib), via [ModMenu](https://github.com/TerraformersMC/ModMenu) on Fabric (native mod menu on NeoForge), by editing `config\the-block-keeps-ticking.json`, or with `/tbkt config` (see [Commands](#commands)).
 
 * **Time Source:** Choose between "World Time" (only progresses when playing) or "Real Time" (progresses even when offline). Real Time works well with lazy tax. (Default: World Time)
 
@@ -73,7 +73,7 @@ All commands require permission level 4. Also available as `/theblockkeepstickin
 
 The chunk must be loaded for `simulate chunk`.
 
-### ⚠️ Warning: This mod stores Fabric chunk attachments. Removing it may cause harmless log spam about unknown attachment types. This is a Fabric limitation, not a bug in the mod.
+### ⚠️ Warning: This mod stores per-chunk data as loader attachments (Fabric chunk attachments, NeoForge data attachments). Removing it may cause harmless log spam about unknown attachment types. This is a loader limitation, not a bug in the mod.
 
 ---
 
@@ -100,8 +100,9 @@ To register custom ticking objects for your mod:
    * implement `TickingAccessor` and delegate, or
    * implement the simulation logic directly inside your `TickingObject` (not recommended, but possible for simple blocks).
 
-3. **Implement the `InitializeTickingBlocks` entrypoint**  
-   Create a class in your mod that implements `InitializeTickingBlocks` and registers your ticking objects:
+3. **Register your ticking objects with the loader-specific hook**
+
+   **Fabric:** implement `InitializeTickingBlocks` and call `registry.register(...)`:
 
    ```java
    public class YourTickingBlocksInitializer implements InitializeTickingBlocks {
@@ -113,18 +114,45 @@ To register custom ticking objects for your mod:
    }
    ```
 
-4. **Register the entrypoint in `fabric.mod.json`**  
-   In your mod's `fabric.mod.json`, add the `theblockkeepsticking` entrypoint pointing to your initializer:
+   **NeoForge:** listen for `magicjinn.theblockkeepsticking.neoforge.event.RegisterTickingBlocksEvent` on `NeoForge.EVENT_BUS` and call `event.register(...)`. Add the listener from your mod constructor: The Block Keeps Ticking fires the event while it is constructing, so a listener added later (for example in `FMLCommonSetupEvent`) will never be called.
+
+   ```java
+   @Mod("your_mod_id")
+   public class YourMod {
+       public YourMod() {
+           NeoForge.EVENT_BUS.addListener(RegisterTickingBlocksEvent.class,
+                   event -> event.register(new YourTickingBlock()));
+       }
+   }
+   ```
+
+4. **Add the loader entrypoint or dependency**
+
+   **Fabric:** add the `theblockkeepsticking` entrypoint to your `fabric.mod.json` and depend on `the-block-keeps-ticking`:
 
    ```json
    "entrypoints": {
      "theblockkeepsticking": [
        "[[YOUR-MODID]].YourTickingBlocksInitializer"
      ]
+   },
+   "depends": {
+     "the-block-keeps-ticking": "*"
    }
    ```
 
-When **The Block Keeps Ticking** initializes, it will discover all `theblockkeepsticking` entrypoints and call `registerTickingBlocks`, wiring your `TickingObject`s into the simulation system.
+   **NeoForge:** depend on `the_block_keeps_ticking` in your `neoforge.mods.toml`. NeoForge forbids hyphens in mod IDs, so the ID intentionally differs from the Fabric one:
+
+   ```toml
+   [[dependencies.your_mod_id]]
+   modId = "the_block_keeps_ticking"
+   type = "required"
+   versionRange = "[1.3.0,)"
+   ordering = "NONE"
+   side = "BOTH"
+   ```
+
+When **The Block Keeps Ticking** initializes, it discovers all `theblockkeepsticking` entrypoints on Fabric and fires `RegisterTickingBlocksEvent` on NeoForge, wiring your `TickingObject`s into the simulation system.
 
 #### API example project
 
@@ -133,5 +161,7 @@ This repository includes an **API example mod** under the `api-example` folder. 
 * How to implement a custom `TickingObject` (`TickingChestBlockEntity`) for a vanilla `ChestBlockEntity`
 * How to use a mixin plus the `TickingAccessor` interface to bridge into existing tick logic
 * How to hook into the `theblockkeepsticking` entrypoint (`APIExampleTickingBlocks`) and register your ticking objects
+
+The example is a Fabric mod. On NeoForge, register your ticking objects with a `RegisterTickingBlocksEvent` listener instead (see step 3).
 
 You can use this example as a starting point for integrating your own mod with **The Block Keeps Ticking**.

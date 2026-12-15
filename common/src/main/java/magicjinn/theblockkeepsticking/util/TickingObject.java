@@ -14,7 +14,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * <li>Implement {@link #getType()}, {@link #getName()}, and
  * {@link #Simulate}</li>
  * <li>Override {@link #getModId()} to return your mod's ID</li>
- * <li>Register it via the {@code theblockkeepsticking} entrypoint</li>
+ * <li>Register it via the {@code theblockkeepsticking} entrypoint (Fabric) or a
+ * {@code RegisterTickingBlocksEvent} listener (NeoForge)</li>
  * </ol>
  * 
  * <p>

@@ -17,7 +17,9 @@ import magicjinn.theblockkeepsticking.util.TickingObject;
  *
  * <p><b>NeoForge:</b> listen for
  * {@code magicjinn.theblockkeepsticking.neoforge.event.RegisterTickingBlocksEvent}
- * on the NeoForge event bus and call {@code event.register(...)}.
+ * on {@code NeoForge.EVENT_BUS} and call {@code event.register(...)}. Add the listener from your
+ * mod constructor. The event is posted while The Block Keeps Ticking is constructing, so a listener
+ * added later (for example in {@code FMLCommonSetupEvent}) is never called.
  *
  * <p>Example (Fabric entrypoint class):
  *
