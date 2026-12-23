@@ -44,7 +44,7 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
         // Same source as vanilla cauldron drip: scans fluid above the stalactite (not
         // only canGrow, which misses waterlogged dripstone and other cases).
         Fluid cauldronFillFluid = PointedDripstoneBlock.getCauldronFillFluidType(serverLevel, pos);
-        boolean hasCauldronDripFluid = !cauldronFillFluid.isSame(Fluids.EMPTY);
+        boolean hasCauldronDripFluid = cauldronFillFluid != Fluids.EMPTY;
 
         // Prepare random values for the simulation
         float randomFloat = level.getRandom().nextFloat();
@@ -102,7 +102,7 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
         // Vanilla uses scheduled ticks to fill cauldrons, but that sucks for our purposes, so we
         // use blockstate changes directly
         BlockPos cauldronPos = null;
-        if (cycleAmountWaterInt > 0 && cauldronFillFluid.isSame(Fluids.WATER)) {
+        if (cycleAmountWaterInt > 0 && cauldronFillFluid == Fluids.WATER) {
             cauldronPos = PointedDripstoneBlock.findFillableCauldronBelowStalactiteTip(serverLevel,
                     tipPos, Fluids.WATER);
             if (cauldronPos != null) {
@@ -130,7 +130,7 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
                     changed = true;
                 }
             }
-        } else if (filledLava && cauldronFillFluid.isSame(Fluids.LAVA)) {
+        } else if (filledLava && cauldronFillFluid == Fluids.LAVA) {
             cauldronPos = PointedDripstoneBlock.findFillableCauldronBelowStalactiteTip(serverLevel,
                     tipPos, Fluids.LAVA);
             if (cauldronPos != null) {

@@ -22,9 +22,10 @@ import magicjinn.theblockkeepsticking.config.ConfigOptions;
 import magicjinn.theblockkeepsticking.config.ModConfig;
 import magicjinn.theblockkeepsticking.simulator.WorldSimulator;
 import magicjinn.theblockkeepsticking.util.TickingObject;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -53,19 +54,19 @@ public final class TbktCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> root(String name) {
         return Commands.literal(name)
-                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                 .executes(ctx -> showUsage(ctx, name))
                 .then(Commands.literal("config")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                         .executes(ctx -> showConfig(ctx, name))
                         .then(Commands.literal("reload")
                                 .executes(TbktCommands::reloadConfig))
                         .then(buildConfigSet()))
                 .then(Commands.literal("simulate")
-                        .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                         .executes(ctx -> showSimulateUsage(ctx, name))
                         .then(Commands.literal("chunk")
-                                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                                 .then(Commands.argument("ticks", LongArgumentType.longArg(1))
                                         .executes(TbktCommands::simulateChunkAtPlayer)
                                         .then(Commands.argument("chunkX", IntegerArgumentType.integer())
@@ -75,7 +76,7 @@ public final class TbktCommands {
                                                         .suggests(TbktCommands::suggestChunkZ)
                                                         .executes(TbktCommands::simulateChunkAtArgs)))))
                         .then(Commands.literal("block")
-                                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                                 .then(Commands.argument("ticks", LongArgumentType.longArg(1))
                                         .executes(TbktCommands::simulateBlockAtPlayer)
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -115,7 +116,7 @@ public final class TbktCommands {
                     }));
             case ConfigOptions.EnumOption<?> enumOption -> branch.then(Commands
                     .argument("value", StringArgumentType.word())
-                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                    .suggests((ctx, builder) -> SuggestionContext.suggest(
                             enumOption.suggestions(), builder))
                     .executes(ctx -> setEnumOption(ctx, enumOption)));
         };
@@ -145,7 +146,7 @@ public final class TbktCommands {
             CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
         ServerPlayer player = context.getSource().getPlayer();
         if (player != null)
-            SharedSuggestionProvider.suggest(new String[] {Integer.toString(player.chunkPosition().x())},
+            SuggestionContext.suggest(new String[] {Integer.toString(player.chunkPosition().x())},
                     builder);
         return builder.buildFuture();
     }
@@ -154,7 +155,7 @@ public final class TbktCommands {
             CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
         ServerPlayer player = context.getSource().getPlayer();
         if (player != null)
-            SharedSuggestionProvider.suggest(new String[] {Integer.toString(player.chunkPosition().z())},
+            SuggestionContext.suggest(new String[] {Integer.toString(player.chunkPosition().z())},
                     builder);
         return builder.buildFuture();
     }
@@ -163,7 +164,7 @@ public final class TbktCommands {
             CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
         ModConfig.ensureDefaultsPresent();
         List<String> names = new ArrayList<>(ModConfig.getEnabledByName().keySet());
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SuggestionContext.suggest(names, builder);
     }
 
     private static int showUsage(CommandContext<CommandSourceStack> context, String name) {
