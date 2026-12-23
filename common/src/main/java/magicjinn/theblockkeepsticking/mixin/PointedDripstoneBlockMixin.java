@@ -25,12 +25,6 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
     @Shadow
     @Final
     private static int MAX_SEARCH_LENGTH_BETWEEN_STALACTITE_TIP_AND_CAULDRON;
-    @Shadow
-    @Final
-    private static float WATER_TRANSFER_PROBABILITY_PER_RANDOM_TICK;
-    @Shadow
-    @Final
-    private static float LAVA_TRANSFER_PROBABILITY_PER_RANDOM_TICK;
 
     @Override
     public boolean Simulate(long ticksToSimulate, Level level, BlockState state, BlockPos pos) {
@@ -77,7 +71,8 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
         }
 
         // Same here for water and lava
-        final float cycleAmountWater = randomTicks * WATER_TRANSFER_PROBABILITY_PER_RANDOM_TICK;
+        final float cycleAmountWater = randomTicks
+                * (float) Fluids.WATER.dripstoneTransferProbability().orElse(0.0);
         int cycleAmountWaterInt = (int) cycleAmountWater;
         final float cycleAmountWaterLeftover = cycleAmountWater % 1.0f;
         cycleAmountWaterInt += randomFloat < cycleAmountWaterLeftover ? 1 : 0;
@@ -86,7 +81,8 @@ public class PointedDripstoneBlockMixin implements TickingAccessor {
 
         // Lava has no stages, so we just check if it's greater than 0,
         // or if the random float is less than the chance
-        final float cycleAmountLava = randomTicks * LAVA_TRANSFER_PROBABILITY_PER_RANDOM_TICK;
+        final float cycleAmountLava = randomTicks
+                * (float) Fluids.LAVA.dripstoneTransferProbability().orElse(0.0);
         int cycleAmountLavaInt = (int) cycleAmountLava;
         final float cycleAmountLavaLeftover = cycleAmountLava % 1.0f;
         cycleAmountLavaInt += randomFloat < cycleAmountLavaLeftover ? 1 : 0;

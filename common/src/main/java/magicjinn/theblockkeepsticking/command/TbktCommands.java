@@ -7,10 +7,6 @@ import java.util.concurrent.CompletableFuture;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -25,10 +21,17 @@ import magicjinn.theblockkeepsticking.util.TickingObject;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.LongArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.commands.suggestions.SuggestLiteralString;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -67,17 +70,19 @@ public final class TbktCommands {
                         .executes(ctx -> showSimulateUsage(ctx, name))
                         .then(Commands.literal("chunk")
                                 .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
-                                .then(Commands.argument("ticks", LongArgumentType.longArg(1))
+                                .then(Commands.argument("ticks", LongArgument.longArg(1))
                                         .executes(TbktCommands::simulateChunkAtPlayer)
-                                        .then(Commands.argument("chunkX", IntegerArgumentType.integer())
-                                                .suggests(TbktCommands::suggestChunkX)
+                                        .then(Commands.argument("chunkX", IntegerArgument.integer())
+                                                .suggests(SuggestionProviders.serverOnly(
+                                                        TbktCommands::suggestChunkX))
                                                 .then(Commands.argument("chunkZ",
-                                                        IntegerArgumentType.integer())
-                                                        .suggests(TbktCommands::suggestChunkZ)
+                                                        IntegerArgument.integer())
+                                                        .suggests(SuggestionProviders.serverOnly(
+                                                                TbktCommands::suggestChunkZ))
                                                         .executes(TbktCommands::simulateChunkAtArgs)))))
                         .then(Commands.literal("block")
                                 .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
-                                .then(Commands.argument("ticks", LongArgumentType.longArg(1))
+                                .then(Commands.argument("ticks", LongArgument.longArg(1))
                                         .executes(TbktCommands::simulateBlockAtPlayer)
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                                 .executes(TbktCommands::simulateBlockAtArgs)))));
@@ -89,9 +94,10 @@ public final class TbktCommands {
             set.then(buildSetBranch(option));
         }
         set.then(Commands.literal(ConfigOptions.TICKING_OBJECT)
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
-                                .suggests(TbktCommands::suggestTickingObjectNames)
+                .then(Commands.argument("value", BooleanArgument.bool())
+                        .then(Commands.argument("name", StringArgument.greedyString())
+                                .suggests(SuggestionProviders.serverOnly(
+                                        TbktCommands::suggestTickingObjectNames))
                                 .executes(TbktCommands::setEnabled))));
         return set;
     }
@@ -101,23 +107,23 @@ public final class TbktCommands {
         LiteralArgumentBuilder<CommandSourceStack> branch = Commands.literal(option.id());
         return switch (option) {
             case ConfigOptions.BoolOption boolOption -> branch.then(
-                    Commands.argument("value", BoolArgumentType.bool()).executes(ctx -> {
-                        boolean value = BoolArgumentType.getBool(ctx, "value");
+                    Commands.argument("value", BooleanArgument.bool()).executes(ctx -> {
+                        boolean value = BooleanArgument.getBool(ctx, "value");
                         boolOption.set(value);
                         return confirmSet(ctx, boolOption.id(), Boolean.toString(value));
                     }));
             case ConfigOptions.IntOption intOption -> branch.then(Commands
-                    .argument("value", IntegerArgumentType.integer(intOption.min(), intOption.max()))
+                    .argument("value", IntegerArgument.integer(intOption.min(), intOption.max()))
                     .executes(ctx -> {
-                        int value = IntegerArgumentType.getInteger(ctx, "value");
+                        int value = IntegerArgument.getInteger(ctx, "value");
                         intOption.set(value);
                         return confirmSet(ctx, intOption.id(),
                                 Integer.toString(intOption.get()));
                     }));
             case ConfigOptions.EnumOption<?> enumOption -> branch.then(Commands
-                    .argument("value", StringArgumentType.word())
-                    .suggests((ctx, builder) -> SuggestionContext.suggest(
-                            enumOption.suggestions(), builder))
+                    .argument("value", StringArgument.word())
+                    .suggests(SuggestLiteralString.suggestLiteral(
+                            enumOption.suggestions().toArray(String[]::new)))
                     .executes(ctx -> setEnumOption(ctx, enumOption)));
         };
     }
@@ -125,7 +131,7 @@ public final class TbktCommands {
     private static <E extends Enum<E>> int setEnumOption(
             CommandContext<CommandSourceStack> context, ConfigOptions.EnumOption<E> option)
             throws CommandSyntaxException {
-        String raw = StringArgumentType.getString(context, "value");
+        String raw = StringArgument.getString(context, "value");
         E value;
         try {
             value = option.parse(raw);
@@ -142,26 +148,24 @@ public final class TbktCommands {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static CompletableFuture<Suggestions> suggestChunkX(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        ServerPlayer player = context.getSource().getPlayer();
-        if (player != null)
+    private static CompletableFuture<Suggestions> suggestChunkX(MinecraftServer server,
+            CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
+        if (context.getSource().entity() instanceof ServerPlayer player)
             SuggestionContext.suggest(new String[] {Integer.toString(player.chunkPosition().x())},
                     builder);
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestChunkZ(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        ServerPlayer player = context.getSource().getPlayer();
-        if (player != null)
+    private static CompletableFuture<Suggestions> suggestChunkZ(MinecraftServer server,
+            CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
+        if (context.getSource().entity() instanceof ServerPlayer player)
             SuggestionContext.suggest(new String[] {Integer.toString(player.chunkPosition().z())},
                     builder);
         return builder.buildFuture();
     }
 
-    private static CompletableFuture<Suggestions> suggestTickingObjectNames(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestTickingObjectNames(MinecraftServer server,
+            CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) {
         ModConfig.ensureDefaultsPresent();
         List<String> names = new ArrayList<>(ModConfig.getEnabledByName().keySet());
         return SuggestionContext.suggest(names, builder);
@@ -230,8 +234,8 @@ public final class TbktCommands {
 
     private static int setEnabled(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        String name = StringArgumentType.getString(context, "name");
-        boolean value = BoolArgumentType.getBool(context, "value");
+        String name = StringArgument.getString(context, "name");
+        boolean value = BooleanArgument.getBool(context, "value");
         ModConfig.ensureDefaultsPresent();
         if (!ModConfig.getEnabledByName().containsKey(name))
             throw ERROR_UNKNOWN_TICKING_OBJECT.create();
@@ -245,15 +249,15 @@ public final class TbktCommands {
         if (player == null)
             throw ERROR_PLAYER_REQUIRED.create();
         ChunkPos chunkPos = player.chunkPosition();
-        return simulateChunk(context.getSource(), LongArgumentType.getLong(context, "ticks"),
+        return simulateChunk(context.getSource(), LongArgument.getLong(context, "ticks"),
                 chunkPos.x(), chunkPos.z());
     }
 
     private static int simulateChunkAtArgs(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return simulateChunk(context.getSource(), LongArgumentType.getLong(context, "ticks"),
-                IntegerArgumentType.getInteger(context, "chunkX"),
-                IntegerArgumentType.getInteger(context, "chunkZ"));
+        return simulateChunk(context.getSource(), LongArgument.getLong(context, "ticks"),
+                IntegerArgument.getInteger(context, "chunkX"),
+                IntegerArgument.getInteger(context, "chunkZ"));
     }
 
     private static int simulateChunk(CommandSourceStack source, long ticks, int chunkX, int chunkZ)
@@ -274,13 +278,13 @@ public final class TbktCommands {
         ServerPlayer player = context.getSource().getPlayer();
         if (player == null)
             throw ERROR_PLAYER_REQUIRED.create();
-        return simulateBlock(context.getSource(), LongArgumentType.getLong(context, "ticks"),
+        return simulateBlock(context.getSource(), LongArgument.getLong(context, "ticks"),
                 player.blockPosition());
     }
 
     private static int simulateBlockAtArgs(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
-        return simulateBlock(context.getSource(), LongArgumentType.getLong(context, "ticks"),
+        return simulateBlock(context.getSource(), LongArgument.getLong(context, "ticks"),
                 BlockPosArgument.getLoadedBlockPos(context, "pos"));
     }
 
