@@ -71,6 +71,12 @@ tasks.named('prepareSelftestRun') {
     }
 }
 
+tasks.named('runSelftest') {
+    doLast {
+        assertTbktSelftestPassed(file('runs/selftest'))
+    }
+}
+
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
 ['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
     configurations.named(variant) {

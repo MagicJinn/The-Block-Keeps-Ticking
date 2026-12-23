@@ -64,6 +64,9 @@ tasks.register('prepareSelftestRun') {
 tasks.configureEach {
     if (it.name == 'runSelftest') {
         it.dependsOn 'prepareSelftestRun'
+        it.doLast {
+            assertTbktSelftestPassed(file('runs/selftest'))
+        }
     }
 }
 

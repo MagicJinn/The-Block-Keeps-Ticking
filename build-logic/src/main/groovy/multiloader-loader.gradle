@@ -54,3 +54,12 @@ ext.prepareTbktSelftestRunDir = { File dir ->
         into dir
     }
 }
+
+// Vanilla server Main catches bootstrap crashes and returns, so the JVM can exit 0.
+// Require the selftest PASS marker so a crash fails the Gradle task.
+ext.assertTbktSelftestPassed = { File dir ->
+    File log = new File(dir, 'logs/latest.log')
+    if (!log.isFile() || !log.getText('UTF-8').contains('TBKT_SELFTEST_RESULT=PASS')) {
+        throw new GradleException("TBKT selftest did not pass. See ${log}")
+    }
+}
