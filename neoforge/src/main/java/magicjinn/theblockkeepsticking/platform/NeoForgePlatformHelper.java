@@ -8,6 +8,7 @@ import magicjinn.theblockkeepsticking.Constants;
 import magicjinn.theblockkeepsticking.api.InitializeTickingBlocks;
 import magicjinn.theblockkeepsticking.neoforge.event.RegisterTickingBlocksEvent;
 import magicjinn.theblockkeepsticking.platform.services.ITBKTPlatform;
+import magicjinn.theblockkeepsticking.simulator.ChunkTickingBlockIndex;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -45,6 +46,11 @@ public final class NeoForgePlatformHelper implements ITBKTPlatform {
             ATTACHMENT_TYPES.register("last_realtime_update_ms",
                     () -> AttachmentType.builder(() -> 0L)
                             .serialize(Codec.LONG.fieldOf("value")).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<ChunkTickingBlockIndex>> TICKING_BLOCK_INDEX =
+            ATTACHMENT_TYPES.register("ticking_blocks",
+                    () -> AttachmentType.builder(ChunkTickingBlockIndex::new)
+                            .serialize(ChunkTickingBlockIndex.MAP_CODEC).build());
 
     private static volatile ChunkFullStatusCallback chunkStatusCallback;
 
@@ -103,6 +109,24 @@ public final class NeoForgePlatformHelper implements ITBKTPlatform {
     @Override
     public void setChunkLong(LevelChunk chunk, ChunkLongKey key, long value) {
         chunk.setData(attachment(key), value);
+    }
+
+    @Override
+    public ChunkTickingBlockIndex getTickingBlockIndex(LevelChunk chunk) {
+        AttachmentType<ChunkTickingBlockIndex> type = TICKING_BLOCK_INDEX.get();
+        if (!chunk.hasData(type))
+            return null;
+        return chunk.getData(type);
+    }
+
+    @Override
+    public void setTickingBlockIndex(LevelChunk chunk, ChunkTickingBlockIndex index) {
+        AttachmentType<ChunkTickingBlockIndex> type = TICKING_BLOCK_INDEX.get();
+        if (index == null || index.isEmpty()) {
+            chunk.removeData(type);
+            return;
+        }
+        chunk.setData(type, index);
     }
 
     @SuppressWarnings("unchecked")

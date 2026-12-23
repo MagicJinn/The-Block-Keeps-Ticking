@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 import com.mojang.brigadier.CommandDispatcher;
 import magicjinn.theblockkeepsticking.api.InitializeTickingBlocks;
+import magicjinn.theblockkeepsticking.simulator.ChunkTickingBlockIndex;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -39,6 +40,15 @@ public interface ITBKTPlatform {
     long getChunkLong(LevelChunk chunk, ChunkLongKey key, long defaultValue);
 
     void setChunkLong(LevelChunk chunk, ChunkLongKey key, long value);
+
+    /** Returns null when the chunk has no ticking-block index attachment. */
+    ChunkTickingBlockIndex getTickingBlockIndex(LevelChunk chunk);
+
+    /**
+     * Persists the index on the chunk, or removes the attachment when {@code index}
+     * is null or empty.
+     */
+    void setTickingBlockIndex(LevelChunk chunk, ChunkTickingBlockIndex index);
 
     void registerServerTickEnd(Consumer<MinecraftServer> callback);
 

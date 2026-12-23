@@ -26,7 +26,8 @@
     "SweetBerryBushBlockMixin",
     "BuddingAmethystBlockMixin",
     "PointedDripstoneBlockMixin",
-    "SpeleothemBlockAccessor"
+    "SpeleothemBlockAccessor",
+    "LevelChunkMixin"
   ],
   "client": [],
   "server": [],
